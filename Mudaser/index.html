@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hello Mudaser</title>
+<title>Hello</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html{scroll-behavior:smooth}
@@ -2830,14 +2830,16 @@ function closeAllModals(){
   let rafId = null;
   let lastTime = 0;
 
-  function spawnParticle(eyeBoxes) {
+  function spawnParticle(eyeBoxes, index, count) {
     const size = 68;
     const margin = 24;
     const maxX = Math.max(margin + size, window.innerWidth - margin - size);
+    const laneWidth = (maxX - margin) / count;
+    const laneStart = margin + laneWidth * index;
 
-    let x = margin + Math.random() * (maxX - margin);
+    let x = laneStart + Math.random() * laneWidth;
     for (let attempt = 0; attempt < 10; attempt++) {
-      const candidateX = margin + Math.random() * (maxX - margin);
+      const candidateX = laneStart + Math.random() * laneWidth;
       const overlapsEyeX = eyeBoxes.some(
         b => candidateX + size > b.left && candidateX < b.right
       );
@@ -2924,8 +2926,14 @@ function closeAllModals(){
 
   function pourIcons(count = 32) {
     const eyeBoxes = getEyeBoxes(30);
+    const laneOrder = Array.from({ length: count }, (_, index) => index);
+    for (let i = laneOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [laneOrder[i], laneOrder[j]] = [laneOrder[j], laneOrder[i]];
+    }
+
     for (let i = 0; i < count; i++) {
-      setTimeout(() => spawnParticle(eyeBoxes), i * 65);
+      setTimeout(() => spawnParticle(eyeBoxes, laneOrder[i], count), i * 65);
     }
   }
 
