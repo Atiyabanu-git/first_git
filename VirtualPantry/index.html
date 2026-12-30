@@ -72,7 +72,7 @@
 
             <div class="pantry-actions">
               <button class="button" id="add-more-ingredients" type="button" aria-controls="pantry-picker pantry-inventory" aria-expanded="true">My Pantry <span class="count-badge" id="pantry-button-count">0</span></button>
-              <button class="button button-primary" id="see-pantry-recipes" type="button">See Recipes</button>
+              <button class="button button-primary" id="see-pantry-recipes" type="button" aria-controls="see-recipes-page">See Recipes</button>
             </div>
           </div>
 
@@ -141,20 +141,40 @@
           </section>
         </section>
 
-        <section class="page" id="recipes-page" role="tabpanel" aria-labelledby="recipes-tab" hidden>
+        <section class="page" id="see-recipes-page" aria-label="Recipes matched to your pantry" hidden>
           <div class="page-heading">
             <div>
               <p class="eyebrow">A LITTLE INSPIRATION</p>
               <h2>Recipes for your pantry</h2>
-              <p class="muted">Meal ideas ranked by how many of your selected ingredients they use.</p>
             </div>
-            <button class="button button-primary" id="refresh-recipes" type="button">↻ Find recipes</button>
+            <div class="recipe-page-actions">
+              <button class="button button-quiet" id="back-to-pantry" type="button">← Back to Pantry</button>
+            </div>
           </div>
-          <p class="recipe-note">Powered by <a href="https://www.themealdb.com/" target="_blank" rel="noreferrer">TheMealDB</a>. Select ingredients in your pantry to personalize these results.</p>
-          <div class="recipe-status" id="recipe-status" role="status" aria-live="polite"></div>
-          <div class="recipe-grid" id="recipe-results"></div>
+          <div class="recipe-status" id="pantry-recipe-status" role="status" aria-live="polite">Select some ingredients in your pantry to find matching recipes.</div>
+          <div class="recipe-grid" id="pantry-recipe-results"></div>
           <div class="load-more-wrap">
-            <button class="button button-quiet" id="load-more-recipes" type="button" hidden>Load more recipes</button>
+            <button class="button button-quiet" id="load-more-pantry-recipes" type="button" hidden>Load more recipes</button>
+          </div>
+        </section>
+
+        <section class="page" id="recipes-page" role="tabpanel" aria-labelledby="recipes-tab" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">A LITTLE INSPIRATION</p>
+              <h2>Random recipes</h2>
+              <p class="muted">Random meal ideas with a match score for your selected pantry ingredients.</p>
+            </div>
+            <div class="recipe-page-actions">
+              <button class="button button-quiet" id="random-recipes-back" type="button">← Back to Pantry</button>
+              <button class="button button-primary" id="refresh-random-recipes" type="button">↻ Find recipes</button>
+            </div>
+          </div>
+          <p class="recipe-note">Powered by <a href="https://www.themealdb.com/" target="_blank" rel="noreferrer">TheMealDB</a>. These recipes are selected at random; pantry-match labels are informational.</p>
+          <div class="recipe-status" id="random-recipe-status" role="status" aria-live="polite"></div>
+          <div class="recipe-grid" id="random-recipe-results"></div>
+          <div class="load-more-wrap">
+            <button class="button button-quiet" id="load-more-random-recipes" type="button" hidden>Find more random recipes</button>
           </div>
         </section>
       </main>

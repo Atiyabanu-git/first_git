@@ -158,17 +158,20 @@ const storageKeys = {
 const defaultIngredients = ["garlic", "onion", "tomato", "rice", "egg"];
 const ingredientGroups = document.querySelector("#ingredient-groups");
 const pantryInventory = document.querySelector("#pantry-inventory");
-const recipeResults = document.querySelector("#recipe-results");
-const recipeStatus = document.querySelector("#recipe-status");
+const pantryRecipeResults = document.querySelector("#pantry-recipe-results");
+const pantryRecipeStatus = document.querySelector("#pantry-recipe-status");
+const randomRecipeResults = document.querySelector("#random-recipe-results");
+const randomRecipeStatus = document.querySelector("#random-recipe-status");
 const pantrySummary = document.querySelector("#pantry-summary");
 let selectedIngredients = readArray(storageKeys.ingredients, defaultIngredients);
 let customIngredients = readArray(storageKeys.customIngredients, []);
 let customRecipes = readArray(storageKeys.customRecipes, []);
 let shoppingItems = readArray(storageKeys.shopping, []);
 let expirationItems = readArray(storageKeys.expirations, []);
-let recipeRequest = 0;
-let recipeCandidates = [];
-let recipeOffset = 0;
+let pantryRecipeRequest = 0;
+let pantryRecipeCandidates = [];
+let pantryRecipeOffset = 0;
+let randomRecipeRequest = 0;
 let nutritionRequest = 0;
 const expandedIngredientLists = new Set();
 const recipeDetailsById = new Map();
@@ -771,66 +774,112 @@ function openRecipeDetails(meal) {
   });
 }
 
-async function loadRecipes() {
-  const requestId = ++recipeRequest;
+function getRecipeIds(results) {
+  return new Set([...results.querySelectorAll(".recipe-card")].map((card) => card.dataset.recipeId));
+}
+
+function normalizeIngredientName(ingredient) {
+  const name = ingredient.trim().toLowerCase().replace(/[_\s]+/g, " ");
+  if (name.endsWith("ies")) return `${name.slice(0, -3)}y`;
+  if (name.endsWith("oes")) return name.slice(0, -2);
+  return name.endsWith("s") && !/(ss|us|is|ous)$/.test(name) ? name.slice(0, -1) : name;
+}
+
+function getPantryMatchPercentage(meal) {
   const pantry = selectedIngredients.filter((item) => item.trim());
-  recipeResults.innerHTML = "";
-  recipeCandidates = [];
-  recipeOffset = 0;
-  document.querySelector("#load-more-recipes").hidden = true;
-  recipeStatus.classList.remove("is-error");
+  if (!pantry.length) return 0;
+  const recipeIngredients = new Set(getRecipeIngredients(meal).map(normalizeIngredientName));
+  const matchCount = pantry.filter((item) => recipeIngredients.has(normalizeIngredientName(item))).length;
+  return Math.round((matchCount / pantry.length) * 100);
+}
+
+function renderRecipeCards(results, recipes) {
+  results.insertAdjacentHTML("beforeend", recipes.map(({ meal }) => {
+    const ingredients = getRecipeIngredients(meal);
+    const percentage = getPantryMatchPercentage(meal);
+    const image = meal.strMealThumb ? `<img src="${escapeHTML(meal.strMealThumb)}" alt="" loading="lazy">` : "";
+    return `
+      <article class="recipe-card" data-recipe-id="${escapeHTML(meal.idMeal)}">
+        ${image}
+        <div class="recipe-card-body">
+          <div class="recipe-card-heading">
+            <h3>${escapeHTML(meal.strMeal)}</h3>
+            <span class="match-badge">${percentage}% pantry match</span>
+          </div>
+          <p class="recipe-meta">${escapeHTML([meal.strCategory, meal.strArea].filter(Boolean).join(" · ") || "MealDB recipe")}</p>
+          <p class="recipe-ingredients">${escapeHTML(ingredients.slice(0, 6).join(", "))}${ingredients.length > 6 ? "…" : ""}</p>
+          <button class="recipe-view-button" type="button" data-view-recipe="${escapeHTML(meal.idMeal)}">View recipe ↗</button>
+        </div>
+      </article>`;
+  }).join(""));
+}
+
+async function loadPantryRecipes() {
+  const requestId = ++pantryRecipeRequest;
+  const pantry = selectedIngredients.filter((item) => item.trim());
+  pantryRecipeResults.innerHTML = "";
+  pantryRecipeCandidates = [];
+  pantryRecipeOffset = 0;
+  document.querySelector("#load-more-pantry-recipes").hidden = true;
+  pantryRecipeStatus.classList.remove("is-error");
 
   if (!pantry.length) {
-    recipeStatus.textContent = "Select some ingredients in your pantry to find matching recipes.";
+    pantryRecipeStatus.textContent = "Select some ingredients in your pantry to find matching recipes.";
     return;
   }
 
-  recipeStatus.textContent = "Finding recipes that match your pantry…";
+  pantryRecipeStatus.textContent = "Finding recipes that match your pantry…";
   try {
-    const ingredientSearches = pantry.slice(0, 6).map(async (ingredient) => {
-      const data = await fetchJSON(`https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(ingredient.replace(/\s+/g, "_"))}`);
-      return { ingredient, meals: data.meals || [] };
-    });
-    const searchResults = await Promise.all(ingredientSearches);
-    if (requestId !== recipeRequest) return;
+    const searchResults = [];
+    for (let index = 0; index < pantry.length; index += 6) {
+      const ingredientSearches = pantry.slice(index, index + 6).map(async (ingredient) => {
+        const query = normalizeIngredientName(ingredient).replace(/\s+/g, "_");
+        const data = await fetchJSON(`https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(query)}`);
+        return { ingredient, meals: data.meals || [] };
+      });
+      searchResults.push(...await Promise.all(ingredientSearches));
+      if (requestId !== pantryRecipeRequest) return;
+    }
 
+    const excludedIds = getRecipeIds(randomRecipeResults);
     const candidates = new Map();
     for (const result of searchResults) {
       for (const meal of result.meals) {
+        if (excludedIds.has(String(meal.idMeal))) continue;
         const candidate = candidates.get(meal.idMeal) || { meal, matchedPantryItems: new Set() };
         candidate.matchedPantryItems.add(result.ingredient);
         candidates.set(meal.idMeal, candidate);
       }
     }
 
-    recipeCandidates = [...candidates.values()]
+    pantryRecipeCandidates = [...candidates.values()]
       .sort((first, second) => second.matchedPantryItems.size - first.matchedPantryItems.size);
 
-    if (!recipeCandidates.length) {
-      recipeStatus.textContent = "No recipes were found for these ingredients. Try selecting a few different items.";
+    if (!pantryRecipeCandidates.length) {
+      pantryRecipeStatus.textContent = "No matching recipes were found. Try selecting different pantry ingredients.";
       return;
     }
 
-    await loadNextRecipeBatch(requestId);
+    await loadNextPantryRecipeBatch(requestId);
   } catch (error) {
-    if (requestId !== recipeRequest) return;
-    console.error("Could not load recipes from TheMealDB.", error);
-    recipeStatus.textContent = "Recipes couldn't be loaded. Check your internet connection and try again.";
-    recipeStatus.classList.add("is-error");
+    if (requestId !== pantryRecipeRequest) return;
+    console.error("Could not load pantry-matched recipes from TheMealDB.", error);
+    pantryRecipeStatus.textContent = "Recipes couldn't be loaded. Check your internet connection and try again.";
+    pantryRecipeStatus.classList.add("is-error");
   }
 }
 
-async function loadNextRecipeBatch(requestId) {
-  const start = recipeOffset;
-  const batch = recipeCandidates.slice(start, start + recipeBatchSize);
-  if (!batch.length || requestId !== recipeRequest) return;
+async function loadNextPantryRecipeBatch(requestId) {
+  const start = pantryRecipeOffset;
+  const batch = pantryRecipeCandidates.slice(start, start + recipeBatchSize);
+  if (!batch.length || requestId !== pantryRecipeRequest) return;
 
-  recipeOffset += batch.length;
-  const loadMoreButton = document.querySelector("#load-more-recipes");
+  pantryRecipeOffset += batch.length;
+  const loadMoreButton = document.querySelector("#load-more-pantry-recipes");
   loadMoreButton.hidden = true;
-  recipeStatus.classList.remove("is-error");
-  recipeStatus.textContent = recipeResults.children.length
-    ? "Loading more recipe ideas…"
+  pantryRecipeStatus.classList.remove("is-error");
+  pantryRecipeStatus.textContent = pantryRecipeResults.children.length
+    ? "Loading more pantry matches…"
     : "Loading recipe details…";
 
   try {
@@ -839,54 +888,101 @@ async function loadNextRecipeBatch(requestId) {
       const fullMeal = data.meals?.[0];
       return fullMeal ? { meal: fullMeal, matchedPantryItems } : null;
     }));
-    if (requestId !== recipeRequest) return;
+    if (requestId !== pantryRecipeRequest) return;
 
-    const recipes = details.filter(Boolean);
+    const excludedIds = getRecipeIds(randomRecipeResults);
+    const recipes = details
+      .filter((recipe) => recipe && !excludedIds.has(String(recipe.meal.idMeal)) && getPantryMatchPercentage(recipe.meal) > 0)
+      .sort((first, second) => getPantryMatchPercentage(second.meal) - getPantryMatchPercentage(first.meal));
     for (const { meal } of recipes) recipeDetailsById.set(String(meal.idMeal), meal);
-    const pantry = selectedIngredients.filter((item) => item.trim());
-    recipeResults.insertAdjacentHTML("beforeend", recipes.map(({ meal, matchedPantryItems }) => {
-      const ingredients = getRecipeIngredients(meal);
-      const matchCount = matchedPantryItems.size;
-      const percentage = Math.round((matchCount / Math.max(pantry.length, 1)) * 100);
-      const image = meal.strMealThumb ? `<img src="${escapeHTML(meal.strMealThumb)}" alt="" loading="lazy">` : "";
-      return `
-        <article class="recipe-card">
-          ${image}
-          <div class="recipe-card-body">
-            <div class="recipe-card-heading">
-              <h3>${escapeHTML(meal.strMeal)}</h3>
-              <span class="match-badge">${percentage}% pantry match</span>
-            </div>
-            <p class="recipe-meta">${escapeHTML([meal.strCategory, meal.strArea].filter(Boolean).join(" · ") || "MealDB recipe")}</p>
-            <p class="recipe-ingredients">${escapeHTML(ingredients.slice(0, 6).join(", "))}${ingredients.length > 6 ? "…" : ""}</p>
-            <button class="recipe-view-button" type="button" data-view-recipe="${escapeHTML(meal.idMeal)}">View recipe ↗</button>
-          </div>
-        </article>`;
-    }).join(""));
+    renderRecipeCards(pantryRecipeResults, recipes);
 
-    const remaining = recipeCandidates.length - recipeOffset;
-    recipeStatus.textContent = recipeResults.children.length
-      ? `Showing ${recipeResults.children.length} recipe ideas ranked by your pantry.`
-      : "The recipe service did not return details for these matches.";
+    const remaining = pantryRecipeCandidates.length - pantryRecipeOffset;
+    pantryRecipeStatus.textContent = pantryRecipeResults.children.length
+      ? `Showing ${pantryRecipeResults.children.length} recipe ideas ranked by your pantry.`
+      : "No new matching recipes were found.";
     loadMoreButton.hidden = remaining <= 0;
     if (remaining > 0) loadMoreButton.textContent = `Load more recipes (${remaining} available)`;
   } catch (error) {
-    if (requestId !== recipeRequest) return;
-    recipeOffset = start;
-    console.error("Could not load more recipes from TheMealDB.", error);
-    recipeStatus.textContent = "More recipes couldn't be loaded. Check your internet connection and try again.";
-    recipeStatus.classList.add("is-error");
-    loadMoreButton.textContent = recipeResults.children.length ? "Retry loading more" : "Retry loading recipes";
+    if (requestId !== pantryRecipeRequest) return;
+    pantryRecipeOffset = start;
+    console.error("Could not load more pantry-matched recipes from TheMealDB.", error);
+    pantryRecipeStatus.textContent = "More recipes couldn't be loaded. Check your internet connection and try again.";
+    pantryRecipeStatus.classList.add("is-error");
+    loadMoreButton.textContent = pantryRecipeResults.children.length ? "Retry loading more" : "Retry loading recipes";
     loadMoreButton.hidden = false;
   }
 }
 
-recipeResults.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-view-recipe]");
-  if (!button) return;
-  const meal = recipeDetailsById.get(button.dataset.viewRecipe);
-  if (meal) openRecipeDetails(meal);
-});
+async function loadRandomRecipes() {
+  const requestId = ++randomRecipeRequest;
+  randomRecipeResults.innerHTML = "";
+  document.querySelector("#load-more-random-recipes").hidden = true;
+  randomRecipeStatus.classList.remove("is-error");
+  return loadRandomRecipeBatch(requestId, false);
+}
+
+async function loadRandomRecipeBatch(requestId, append) {
+  const loadMoreButton = document.querySelector("#load-more-random-recipes");
+  if (append) {
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = true;
+    loadMoreButton.textContent = "Finding more random recipes…";
+  } else {
+    loadMoreButton.hidden = true;
+  }
+  randomRecipeStatus.classList.remove("is-error");
+  randomRecipeStatus.textContent = append ? "Finding more random recipes…" : "Finding random recipes…";
+
+  try {
+    const excludedIds = new Set([...getRecipeIds(pantryRecipeResults), ...getRecipeIds(randomRecipeResults)]);
+    const meals = new Map();
+    for (let attempt = 0; attempt < 3 && meals.size < recipeBatchSize; attempt += 1) {
+      const responseBatch = await Promise.all(
+        Array.from({ length: recipeBatchSize }, () => fetchJSON("https://www.themealdb.com/api/json/v1/1/random.php")),
+      );
+      if (requestId !== randomRecipeRequest) return;
+
+      for (const result of responseBatch) {
+        const meal = result.meals?.[0];
+        const mealId = String(meal?.idMeal || "");
+        if (mealId && !excludedIds.has(mealId)) {
+          meals.set(mealId, meal);
+          excludedIds.add(mealId);
+        }
+      }
+    }
+    if (!meals.size) throw new Error("The random recipe service returned no new meals.");
+
+    const recipes = [...meals.values()].map((meal) => ({ meal }));
+    for (const { meal } of recipes) recipeDetailsById.set(String(meal.idMeal), meal);
+    renderRecipeCards(randomRecipeResults, recipes);
+
+    randomRecipeStatus.textContent = `Showing ${randomRecipeResults.children.length} random recipes with pantry-match scores.`;
+    loadMoreButton.textContent = "Find more random recipes";
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = false;
+  } catch (error) {
+    if (requestId !== randomRecipeRequest) return;
+    console.error("Could not load random recipes from TheMealDB.", error);
+    randomRecipeStatus.textContent = randomRecipeResults.children.length
+      ? "More random recipes couldn't be loaded. Check your internet connection and try again."
+      : "Random recipes couldn't be loaded. Check your internet connection and try again.";
+    randomRecipeStatus.classList.add("is-error");
+    loadMoreButton.textContent = randomRecipeResults.children.length ? "Retry loading more" : "Retry loading recipes";
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = false;
+  }
+}
+
+for (const results of [pantryRecipeResults, randomRecipeResults]) {
+  results.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-view-recipe]");
+    if (!button) return;
+    const meal = recipeDetailsById.get(button.dataset.viewRecipe);
+    if (meal) openRecipeDetails(meal);
+  });
+}
 
 const recipeDialog = document.querySelector("#recipe-dialog");
 recipeDialog.addEventListener("click", (event) => {
@@ -895,7 +991,7 @@ recipeDialog.addEventListener("click", (event) => {
 
 function activatePage(pageName) {
   const tab = document.querySelector(`[data-page="${pageName}"]`);
-  if (!tab) return;
+  document.querySelector(".main-nav").hidden = pageName === "see-recipes";
   document.querySelectorAll(".nav-tab").forEach((button) => {
     const active = button === tab;
     button.classList.toggle("is-active", active);
@@ -913,7 +1009,9 @@ function activatePage(pageName) {
     const addMoreButton = document.querySelector("#add-more-ingredients");
     addMoreButton.innerHTML = `My Pantry <span class="count-badge" id="pantry-button-count">${selectedIngredients.length}</span>`;
     addMoreButton.setAttribute("aria-expanded", "true");
-    loadRecipes();
+    loadRandomRecipes();
+  } else if (pageName === "see-recipes") {
+    loadPantryRecipes();
   }
 }
 
@@ -939,7 +1037,9 @@ document.querySelector("#add-more-ingredients").addEventListener("click", (event
   }
 });
 
-document.querySelector("#see-pantry-recipes").addEventListener("click", () => activatePage("recipes"));
+document.querySelector("#see-pantry-recipes").addEventListener("click", () => activatePage("see-recipes"));
+document.querySelector("#back-to-pantry").addEventListener("click", () => activatePage("pantry"));
+document.querySelector("#random-recipes-back").addEventListener("click", () => activatePage("pantry"));
 
 pantryInventory.addEventListener("click", (event) => {
   const addButton = event.target.closest("[data-add-shopping]");
@@ -963,7 +1063,6 @@ pantryInventory.addEventListener("click", (event) => {
   save(storageKeys.ingredients, selectedIngredients);
   renderPantry(document.querySelector("#ingredient-search").value);
   renderExpirationTracker();
-  if (!document.querySelector("#recipes-page").hidden) loadRecipes();
 });
 
 ingredientGroups.addEventListener("click", (event) => {
@@ -994,7 +1093,6 @@ ingredientGroups.addEventListener("click", (event) => {
   save(storageKeys.ingredients, selectedIngredients);
   renderPantry(document.querySelector("#ingredient-search").value);
   renderExpirationTracker();
-  if (!document.querySelector("#recipes-page").hidden) loadRecipes();
 });
 
 window.addEventListener("resize", updateIngredientOverflow);
@@ -1024,7 +1122,6 @@ document.querySelector("#add-ingredient-form").addEventListener("submit", (event
   input.value = "";
   renderPantry(document.querySelector("#ingredient-search").value);
   renderExpirationTracker();
-  if (!document.querySelector("#recipes-page").hidden) loadRecipes();
 });
 
 document.querySelector("#custom-recipe-form").addEventListener("submit", (event) => {
@@ -1130,8 +1227,9 @@ document.querySelector("#clear-bought").addEventListener("click", () => {
   feedback.textContent = `Moved ${movedCount} bought item${movedCount === 1 ? "" : "s"} to your pantry.`;
 });
 
-document.querySelector("#refresh-recipes").addEventListener("click", loadRecipes);
-document.querySelector("#load-more-recipes").addEventListener("click", () => loadNextRecipeBatch(recipeRequest));
+document.querySelector("#load-more-pantry-recipes").addEventListener("click", () => loadNextPantryRecipeBatch(pantryRecipeRequest));
+document.querySelector("#refresh-random-recipes").addEventListener("click", loadRandomRecipes);
+document.querySelector("#load-more-random-recipes").addEventListener("click", () => loadRandomRecipeBatch(randomRecipeRequest, true));
 
 const themeToggle = document.querySelector("#theme-toggle");
 const darkMode = localStorage.getItem(storageKeys.theme) === "dark";

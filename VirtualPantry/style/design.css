@@ -153,6 +153,10 @@ h1 {
   background: var(--surface-muted);
 }
 
+.main-nav[hidden] {
+  display: none;
+}
+
 .nav-tab {
   min-height: 44px;
   padding: 10px 19px;
@@ -197,6 +201,12 @@ h1 {
 
 .page-heading {
   margin-bottom: 23px;
+}
+
+.recipe-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 h2 {
