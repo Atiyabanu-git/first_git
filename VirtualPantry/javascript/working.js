@@ -322,7 +322,13 @@ function renderPantryInventory() {
           <ul>
             ${group.items.map((ingredient) => `
               <li class="pantry-item">
-                <span>${escapeHTML(ingredient)}</span>
+                ${(() => {
+                  const expiration = expirationItems.find((entry) => entry.ingredient === ingredient);
+                  const days = expiration ? getDaysUntilExpiry(expiration.date) : null;
+                  const expiryClass = days === null ? "" : days < 0 ? "is-expired" : days <= 3 ? "is-soon" : "";
+                  const expiryLabel = days === null ? "" : `<small class="pantry-expiry ${expiryClass}">${escapeHTML(formatExpiry(days))}</small>`;
+                  return `<div class="pantry-item-name"><span>${escapeHTML(ingredient)}</span>${expiryLabel}</div>`;
+                })()}
                 <button class="pantry-item-action" type="button" data-add-shopping="${escapeHTML(ingredient)}" aria-label="Add ${escapeHTML(ingredient)} to shopping list" title="Add to shopping list">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 1.9-1.4L22 8H7"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M15 10v5m-2.5-2.5h5"/></svg>
                 </button>
@@ -392,10 +398,8 @@ function formatExpiry(days) {
 function renderExpirationTracker() {
   const select = document.querySelector("#expiration-ingredient");
   const selectedValue = select.value;
-  const availableIngredients = [...new Set([
-    ...selectedIngredients,
-    ...expirationItems.map((item) => item.ingredient),
-  ])].sort((first, second) => first.localeCompare(second));
+  const availableIngredients = [...new Set(selectedIngredients)]
+    .sort((first, second) => first.localeCompare(second));
 
   select.innerHTML = `<option value="">${availableIngredients.length ? "Select an item" : "Select pantry items first"}</option>${availableIngredients
     .map((ingredient) => `<option value="${escapeHTML(ingredient)}">${escapeHTML(ingredient)}</option>`)
@@ -990,13 +994,14 @@ recipeDialog.addEventListener("click", (event) => {
 });
 
 function activatePage(pageName) {
-  const tab = document.querySelector(`[data-page="${pageName}"]`);
-  document.querySelector(".main-nav").hidden = pageName === "see-recipes";
+  const tabName = pageName === "see-recipes" ? "recipes" : pageName;
+  const tab = document.querySelector(`[data-page="${tabName}"]`);
   document.querySelectorAll(".nav-tab").forEach((button) => {
     const active = button === tab;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-selected", String(active));
   });
+
   document.querySelectorAll(".page").forEach((page) => {
     const active = page.id === `${pageName}-page`;
     page.hidden = !active;
@@ -1012,10 +1017,34 @@ function activatePage(pageName) {
     loadRandomRecipes();
   } else if (pageName === "see-recipes") {
     loadPantryRecipes();
+  } else if (pageName === "pantry") {
+    const pantryPage = document.querySelector("#pantry-page");
+    const manager = document.querySelector(".pantry-manager");
+    manager.hidden = false;
+    document.querySelector("#custom-recipes-section").hidden = false;
+    document.querySelector(".expiration-section").hidden = false;
+    document.querySelector("#shopping-section").hidden = false;
   }
 }
 
 document.querySelector(".main-nav").addEventListener("click", (event) => {
+  const scrollButton = event.target.closest("[data-scroll-target]");
+  if (scrollButton) {
+    activatePage("pantry");
+    document.querySelectorAll(".nav-tab").forEach((button) => {
+      const active = button === scrollButton;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    const targetId = scrollButton.dataset.scrollTarget === "custom-recipes"
+      ? "custom-recipes-section"
+      : "shopping-section";
+    requestAnimationFrame(() => {
+      document.querySelector(`#${targetId}`).scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return;
+  }
+
   const tab = event.target.closest("[data-page]");
   if (tab) activatePage(tab.dataset.page);
 });
@@ -1038,8 +1067,6 @@ document.querySelector("#add-more-ingredients").addEventListener("click", (event
 });
 
 document.querySelector("#see-pantry-recipes").addEventListener("click", () => activatePage("see-recipes"));
-document.querySelector("#back-to-pantry").addEventListener("click", () => activatePage("pantry"));
-document.querySelector("#random-recipes-back").addEventListener("click", () => activatePage("pantry"));
 
 pantryInventory.addEventListener("click", (event) => {
   const addButton = event.target.closest("[data-add-shopping]");
@@ -1059,8 +1086,11 @@ pantryInventory.addEventListener("click", (event) => {
 
   const removeButton = event.target.closest("[data-remove-pantry]");
   if (!removeButton) return;
-  selectedIngredients = selectedIngredients.filter((item) => item !== removeButton.dataset.removePantry);
+  const removedIngredient = removeButton.dataset.removePantry;
+  selectedIngredients = selectedIngredients.filter((item) => item !== removedIngredient);
+  expirationItems = expirationItems.filter((item) => item.ingredient !== removedIngredient);
   save(storageKeys.ingredients, selectedIngredients);
+  save(storageKeys.expirations, expirationItems);
   renderPantry(document.querySelector("#ingredient-search").value);
   renderExpirationTracker();
 });
@@ -1090,6 +1120,10 @@ ingredientGroups.addEventListener("click", (event) => {
   selectedIngredients = selectedIngredients.includes(ingredient)
     ? selectedIngredients.filter((item) => item !== ingredient)
     : [...selectedIngredients, ingredient];
+  if (!selectedIngredients.includes(ingredient)) {
+    expirationItems = expirationItems.filter((item) => item.ingredient !== ingredient);
+    save(storageKeys.expirations, expirationItems);
+  }
   save(storageKeys.ingredients, selectedIngredients);
   renderPantry(document.querySelector("#ingredient-search").value);
   renderExpirationTracker();
