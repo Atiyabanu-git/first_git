@@ -179,6 +179,9 @@ const nutritionLookupCache = new Map();
 const recipeBatchSize = 15;
 const nutritionBatchSize = 4;
 const foodDataCentralDemoKey = "DEMO_KEY";
+const useNutritionDemoKey = window.location.protocol === "file:"
+  || window.location.hostname === "localhost"
+  || window.location.hostname === "127.0.0.1";
 
 function readArray(key, fallback) {
   const value = localStorage.getItem(key);
@@ -632,13 +635,19 @@ async function lookupFoodNutrition(ingredient) {
     return cached;
   }
 
-  const url = new URL("https://api.nal.usda.gov/fdc/v1/foods/search");
-  url.searchParams.set("query", `${query} raw`);
-  url.searchParams.set("dataType", "Foundation,SR Legacy");
-  url.searchParams.set("pageSize", "10");
-  url.searchParams.set("api_key", foodDataCentralDemoKey);
+  const url = useNutritionDemoKey
+    ? new URL("https://api.nal.usda.gov/fdc/v1/foods/search")
+    : new URL("/api/nutrition", window.location.origin);
+  if (useNutritionDemoKey) {
+    url.searchParams.set("query", `${query} raw`);
+    url.searchParams.set("dataType", "Foundation,SR Legacy");
+    url.searchParams.set("pageSize", "10");
+    url.searchParams.set("api_key", foodDataCentralDemoKey);
+  } else {
+    url.searchParams.set("ingredient", query);
+  }
 
-  const request = fetchJSON(url.href)
+  const request = fetchNutritionJSON(url.href)
     .then((data) => {
       const foods = data.foods || [];
       const queryWords = query.split(/\s+/).map((word) => word.endsWith("s") && word.length > 3 ? word.slice(0, -1) : word);
@@ -674,13 +683,46 @@ async function lookupFoodNutrition(ingredient) {
   return request;
 }
 
+async function fetchNutritionJSON(url) {
+  const response = await fetch(url);
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    if (response.ok) throw new Error("The nutrition service returned an invalid response.");
+  }
+  if (!response.ok) {
+    const detail = typeof data?.error === "string"
+      ? data.error
+      : typeof data?.message === "string"
+        ? data.message
+        : "";
+    const message = response.status === 429
+      ? "USDA's request limit was reached. Try again later."
+      : detail || `Nutrition lookup failed (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+  return data;
+}
+
 function formatNutritionAmount(value, unit) {
   if (!Number.isFinite(value)) return `0 ${unit}`;
   return `${unit === "kcal" ? Math.round(value) : value.toFixed(1)} ${unit}`;
 }
 
+function setNutritionStatus(message) {
+  const nutrition = document.querySelector("#recipe-nutrition");
+  const status = document.createElement("p");
+  status.className = "nutrition-status";
+  status.textContent = message;
+  nutrition.replaceChildren(status);
+}
+
 function renderNutritionEstimate(nutrients, coveredIngredients, totalIngredients) {
   const nutrition = document.querySelector("#recipe-nutrition");
+  const coverage = coveredIngredients < totalIngredients
+    ? `Nutrition data was available for ${coveredIngredients} of ${totalIngredients} ingredients; values may be incomplete.`
+    : `Nutrition data was available for all ${totalIngredients} ingredients.`;
   const values = [
     ["Calories", formatNutritionAmount(nutrients.calories, "kcal")],
     ["Protein", formatNutritionAmount(nutrients.protein, "g")],
@@ -691,21 +733,24 @@ function renderNutritionEstimate(nutrients, coveredIngredients, totalIngredients
     <div class="nutrition-grid">
       ${values.map(([label, value]) => `<div class="nutrition-value"><strong>${escapeHTML(value)}</strong><span>${escapeHTML(label)}</span></div>`).join("")}
     </div>
-    <p class="nutrition-attribution">Approximate values calculated from ingredient amounts and USDA FoodData Central nutrient data. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer">About the data</a></p>`;
+    <p class="nutrition-attribution">${escapeHTML(coverage)} Approximate values calculated from ingredient amounts and USDA FoodData Central nutrient data. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer">About the data</a></p>`;
 }
 
 async function loadNutritionEstimate(meal, requestId) {
+  setNutritionStatus("Calculating estimated nutrition...");
   const ingredients = getRecipeIngredientEntries(meal);
   const measured = ingredients
     .map((item) => ({ ...item, grams: estimateMeasureGrams(item.measure, item.ingredient) }))
     .filter((item) => item.grams !== null);
 
   if (!measured.length) {
+    setNutritionStatus("Nutrition estimates are unavailable because no ingredient quantities could be interpreted.");
     return;
   }
 
   const totals = { calories: 0, protein: 0, fat: 0, carbs: 0 };
   let included = 0;
+  let firstError = null;
   for (let index = 0; index < measured.length; index += nutritionBatchSize) {
     const batch = measured.slice(index, index + nutritionBatchSize);
     const results = await Promise.allSettled(batch.map((item) => lookupFoodNutrition(item.ingredient)));
@@ -713,7 +758,11 @@ async function loadNutritionEstimate(meal, requestId) {
 
     for (let resultIndex = 0; resultIndex < results.length; resultIndex += 1) {
       const result = results[resultIndex];
-      if (result.status !== "fulfilled" || !result.value || !Number.isFinite(result.value.calories)) continue;
+      if (result.status !== "fulfilled") {
+        if (!firstError) firstError = result.reason;
+        continue;
+      }
+      if (!result.value || !Number.isFinite(result.value.calories)) continue;
       const factor = batch[resultIndex].grams / 100;
       totals.calories += result.value.calories * factor;
       totals.protein += (result.value.protein || 0) * factor;
@@ -725,6 +774,10 @@ async function loadNutritionEstimate(meal, requestId) {
 
   if (requestId !== nutritionRequest) return;
   if (!included) {
+    const message = firstError instanceof Error
+      ? firstError.message
+      : "No matching USDA nutrition data was found for this recipe.";
+    setNutritionStatus(`Nutrition estimates are unavailable. ${message}`);
     return;
   }
   renderNutritionEstimate(totals, included, ingredients.length);
@@ -768,7 +821,7 @@ function openRecipeDetails(meal) {
     <section class="nutrition-section" aria-labelledby="nutrition-heading">
       <h3 id="nutrition-heading">Estimated nutrition</h3>
       <p class="nutrition-disclaimer">Approximate estimates based on ingredient quantities.</p>
-      <div id="recipe-nutrition"></div>
+      <div id="recipe-nutrition" aria-live="polite"><p class="nutrition-status">Calculating estimated nutrition...</p></div>
     </section>`;
 
   if (!dialog.open) dialog.showModal();

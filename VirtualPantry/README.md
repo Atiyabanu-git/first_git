@@ -73,7 +73,7 @@ Data remains in the current browser and is not sent to a server by the app.
 
 Recipe data, images, and instructions come from [TheMealDB](https://www.themealdb.com/api.php).
 
-Nutrition estimates use [USDA FoodData Central](https://fdc.nal.usda.gov/) through the demo API key. Nutrition results are approximate estimates for the full recipe, may be incomplete, and are not verified dietary advice.
+Nutrition estimates use [USDA FoodData Central](https://fdc.nal.usda.gov/). The Vercel deployment uses the `/api/nutrition` serverless function; set a `USDA_API_KEY` project environment variable in Vercel for reliable lookups. Keep the key server-side and never commit it. When the app is opened locally as a static page, it uses USDA's shared demo key, which may be rate-limited. Nutrition results are approximate estimates for the full recipe, may be incomplete, and are not verified dietary advice.
 
 An internet connection is required for recipe and nutrition requests.
 
