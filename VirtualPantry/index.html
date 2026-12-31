@@ -184,7 +184,10 @@
             </div>
             <form class="inline-form shopping-form" id="shopping-form">
               <label class="visually-hidden" for="shopping-item">Add to shopping list</label>
-              <input id="shopping-item" name="item" type="text" maxlength="60" placeholder="What do you need?" required>
+              <div class="shopping-input-wrap">
+                <input id="shopping-item" name="item" type="text" maxlength="60" placeholder="What do you need?" autocomplete="off" required>
+                <div class="shopping-suggestions" id="shopping-suggestions" role="listbox" hidden></div>
+              </div>
               <button class="button button-primary" type="submit">＋ Add to list</button>
             </form>
             <ul class="shopping-list" id="shopping-list"></ul>
@@ -196,10 +199,11 @@
           <div class="page-heading">
             <div>
               <p class="eyebrow">A LITTLE INSPIRATION</p>
-              <h2>Recipes for your pantry</h2>
+              <h2>Recipes from your pantry</h2>
               <p class="muted">Meal ideas ranked by how many of your selected ingredients they use.</p>
             </div>
             <div class="recipe-page-actions">
+              <button class="button button-quiet" id="back-to-pantry" type="button">← Back to Pantry</button>
             </div>
           </div>
           <div class="recipe-status" id="pantry-recipe-status" role="status" aria-live="polite">Select some ingredients in your pantry to find matching recipes.</div>
@@ -230,7 +234,16 @@
       <dialog class="recipe-dialog" id="recipe-dialog" aria-labelledby="recipe-dialog-title">
         <div class="recipe-dialog-inner" id="recipe-dialog-content"></div>
       </dialog>
-      <footer class="app-footer">A simpler way to make the most of what you have.</footer>
+      <footer class="app-footer">
+        <img class="footer-illustration" src="footer-illustration.jpeg" alt="Kitchen jars, herbs, basket, and pantry ingredients illustration">
+        <div class="footer-content">
+          <div class="footer-brand">
+            <strong>Virtual Pantry</strong>
+            <span><em>Make the most of what you have.</em></span>
+          </div>
+          <p>Saved locally · Pantry ·  <a href="https://github.com/Atiyabanu-git/first_git" target="_blank" rel="noreferrer">GitHub</a> · © 2026</p>
+        </div>
+      </footer>
     </div>
   </body>
 </html>

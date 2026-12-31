@@ -1,10 +1,97 @@
 # Virtual Pantry
 
-A small browser-based pantry tracker. Open `index.html` to use it; no build step is required.
+Virtual Pantry is a responsive browser-based app for managing kitchen ingredients and finding recipes. It uses plain HTML, CSS, and JavaScript, so it can be opened directly or served by any static web server.
 
-- Browse and select ingredients from the category cards, then open My Pantry to view selected items grouped by category or add them to the shopping list. Recipe suggestions use your selected pantry items; load additional matches in batches of 15.
-- Add custom ingredients, save your own recipes, track expiration dates near the shopping list, and manage shopping items. Clearing bought shopping items adds them to your pantry.
-- Use the Pantry and Recipes tabs to keep pantry management separate from recipe browsing.
-- Pantry selections, custom recipes, expiration dates, shopping items, and the theme are saved in this browser.
+## Features
 
-Recipe suggestions and instructions use the free development API at [TheMealDB](https://www.themealdb.com/api.php). Nutrition estimates use ingredient data from [USDA FoodData Central](https://fdc.nal.usda.gov/) and approximate conversions from recipe measures. Successful ingredient lookups are cached in this browser to reduce requests. Estimates cover the full recipe, not a serving, and may be incomplete; they are not verified dietary advice. The browser uses the USDA demo key, which is rate-limited. An internet connection is needed for recipes and nutrition data.
+- Browse ingredients by category or search by name
+- Add custom ingredients to the pantry
+- View selected pantry ingredients grouped by category
+- See expiration dates for pantry items
+- Create, save, and remove custom recipes
+- Maintain a shopping list with searchable ingredient suggestions
+- Move checked shopping items into the pantry automatically
+- Find recipes that match selected pantry ingredients
+- Browse random recipes from TheMealDB
+- View full recipe details and estimated recipe nutrition
+- Switch between light and dark themes
+
+## How to Run
+
+No build step or package installation is required.
+
+### Open directly
+
+Open `index.html` in a modern browser.
+
+### Use a local server
+
+From the project root, run:
+
+```powershell
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/VirtualPantry/`.
+
+## Using the App
+
+### Pantry
+
+Select ingredients in the Add ingredients view to add them to My Pantry. Use the search field to filter ingredients, or use Add an ingredient to create a custom ingredient.
+
+Open My Pantry to group selected items by category and manage them. An item's expiration date appears beside its pantry entry after it is added in the Expiration tracker.
+
+### Recipes
+
+Use See Recipes to find recipes ranked by how many selected pantry ingredients they use.
+
+Use the Recipes tab to load random recipe ideas. Open any recipe card to view ingredients, instructions, external recipe links, and estimated nutrition.
+
+### Shopping and expiration tracking
+
+Add an ingredient to the shopping list. Typing a letter shows matching ingredient suggestions.
+
+Check a shopping item to move it into My Pantry and remove it from the shopping list.
+
+Use the Expiration tracker to add or update an expiration date for a selected pantry ingredient. Removing or deselecting that ingredient also removes its expiration entry.
+
+## Data Storage
+
+The app uses browser `localStorage`. Saved data includes:
+
+- Selected and custom pantry ingredients
+- Custom recipes
+- Shopping list items
+- Expiration dates
+- Theme preference
+- Nutrition lookup cache
+
+Data remains in the current browser and is not sent to a server by the app.
+
+## External Services
+
+Recipe data, images, and instructions come from [TheMealDB](https://www.themealdb.com/api.php).
+
+Nutrition estimates use [USDA FoodData Central](https://fdc.nal.usda.gov/) through the demo API key. Nutrition results are approximate estimates for the full recipe, may be incomplete, and are not verified dietary advice.
+
+An internet connection is required for recipe and nutrition requests.
+
+## Project Files
+
+```text
+index.html
+style/
+  design.css
+javascript/
+  working.js
+footer-illustration.jpeg
+```
+
+## Browser Support
+
+Use a current version of Chrome, Edge, Firefox, or Safari for the responsive layout, dialogs, `datalist` controls, and local storage features.
+
+## Repository
+
+Source: [Atiyabanu-git/first_git](https://github.com/Atiyabanu-git/first_git)

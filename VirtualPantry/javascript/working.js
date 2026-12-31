@@ -783,17 +783,41 @@ function getRecipeIds(results) {
 }
 
 function normalizeIngredientName(ingredient) {
-  const name = ingredient.trim().toLowerCase().replace(/[_\s]+/g, " ");
+  const name = ingredient
+    .trim()
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[_\s-]+/g, " ")
+    .trim();
+  const aliases = {
+    eggs: "egg",
+    tomatoes: "tomato",
+    onions: "onion",
+    potatoes: "potato",
+    garlics: "garlic",
+    rices: "rice",
+    "olive oils": "olive oil",
+    "chicken breasts": "chicken breast",
+  };
+  if (aliases[name]) return aliases[name];
   if (name.endsWith("ies")) return `${name.slice(0, -3)}y`;
   if (name.endsWith("oes")) return name.slice(0, -2);
   return name.endsWith("s") && !/(ss|us|is|ous)$/.test(name) ? name.slice(0, -1) : name;
 }
 
 function getPantryMatchPercentage(meal) {
-  const pantry = selectedIngredients.filter((item) => item.trim());
+  const pantry = [...new Set(selectedIngredients
+    .filter((item) => item.trim())
+    .map(normalizeIngredientName))];
   if (!pantry.length) return 0;
   const recipeIngredients = new Set(getRecipeIngredients(meal).map(normalizeIngredientName));
-  const matchCount = pantry.filter((item) => recipeIngredients.has(normalizeIngredientName(item))).length;
+  const matchCount = pantry.filter((item) => {
+    if (recipeIngredients.has(item)) return true;
+    return [...recipeIngredients].some((recipeItem) =>
+      item.length >= 6 && recipeItem.length >= 6 &&
+      (recipeItem.includes(item) || item.includes(recipeItem))
+    );
+  }).length;
   return Math.round((matchCount / pantry.length) * 100);
 }
 
@@ -820,7 +844,9 @@ function renderRecipeCards(results, recipes) {
 
 async function loadPantryRecipes() {
   const requestId = ++pantryRecipeRequest;
-  const pantry = selectedIngredients.filter((item) => item.trim());
+  const pantry = [...new Set(selectedIngredients
+    .filter((item) => item.trim())
+    .map(normalizeIngredientName))];
   pantryRecipeResults.innerHTML = "";
   pantryRecipeCandidates = [];
   pantryRecipeOffset = 0;
@@ -994,7 +1020,7 @@ recipeDialog.addEventListener("click", (event) => {
 });
 
 function activatePage(pageName) {
-  const tabName = pageName === "see-recipes" ? "recipes" : pageName;
+  const tabName = pageName === "see-recipes" ? "pantry" : pageName;
   const tab = document.querySelector(`[data-page="${tabName}"]`);
   document.querySelectorAll(".nav-tab").forEach((button) => {
     const active = button === tab;
@@ -1067,6 +1093,7 @@ document.querySelector("#add-more-ingredients").addEventListener("click", (event
 });
 
 document.querySelector("#see-pantry-recipes").addEventListener("click", () => activatePage("see-recipes"));
+document.querySelector("#back-to-pantry").addEventListener("click", () => activatePage("pantry"));
 
 pantryInventory.addEventListener("click", (event) => {
   const addButton = event.target.closest("[data-add-shopping]");
@@ -1204,6 +1231,73 @@ document.querySelector("#expiration-list").addEventListener("click", (event) => 
   renderPantry(document.querySelector("#ingredient-search").value);
 });
 
+const shoppingInput = document.querySelector("#shopping-item");
+const shoppingSuggestions = document.querySelector("#shopping-suggestions");
+let shoppingSuggestionIndex = -1;
+
+function getShoppingIngredientSuggestions(query) {
+  const normalizedQuery = query.trim().toLowerCase();
+  const allIngredients = [...new Set([
+    ...categories.flatMap((category) => category.items),
+    ...customIngredients,
+  ])];
+  if (!normalizedQuery) return allIngredients.slice(0, 12);
+  return allIngredients
+    .filter((ingredient) => ingredient.toLowerCase().startsWith(normalizedQuery))
+    .slice(0, 12);
+}
+
+function renderShoppingSuggestions() {
+  const matches = getShoppingIngredientSuggestions(shoppingInput.value);
+  shoppingSuggestionIndex = -1;
+  if (!matches.length) {
+    shoppingSuggestions.hidden = true;
+    shoppingSuggestions.innerHTML = "";
+    return;
+  }
+  shoppingSuggestions.innerHTML = matches.map((ingredient, index) => `
+    <button class="shopping-suggestion" type="button" role="option" data-shopping-suggestion="${escapeHTML(ingredient)}" aria-selected="false">${escapeHTML(ingredient)}</button>
+  `).join("");
+  shoppingSuggestions.hidden = false;
+}
+
+shoppingInput.addEventListener("input", renderShoppingSuggestions);
+
+shoppingInput.addEventListener("keydown", (event) => {
+  const suggestions = [...shoppingSuggestions.querySelectorAll(".shopping-suggestion")];
+  if (shoppingSuggestions.hidden || !suggestions.length) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    shoppingSuggestionIndex = (shoppingSuggestionIndex + direction + suggestions.length) % suggestions.length;
+    suggestions.forEach((button, index) => {
+      button.classList.toggle("is-active", index === shoppingSuggestionIndex);
+      button.setAttribute("aria-selected", String(index === shoppingSuggestionIndex));
+    });
+  } else if (event.key === "Enter" && shoppingSuggestionIndex >= 0) {
+    event.preventDefault();
+    shoppingInput.value = suggestions[shoppingSuggestionIndex].dataset.shoppingSuggestion;
+    shoppingSuggestions.hidden = true;
+  } else if (event.key === "Escape") {
+    shoppingSuggestions.hidden = true;
+  }
+});
+
+shoppingSuggestions.addEventListener("mousedown", (event) => {
+  const button = event.target.closest("[data-shopping-suggestion]");
+  if (!button) return;
+  event.preventDefault();
+  shoppingInput.value = button.dataset.shoppingSuggestion;
+  shoppingSuggestions.hidden = true;
+  shoppingInput.focus();
+});
+
+document.addEventListener("mousedown", (event) => {
+  if (!event.target.closest(".shopping-input-wrap")) {
+    shoppingSuggestions.hidden = true;
+  }
+});
+
 document.querySelector("#shopping-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = document.querySelector("#shopping-item");
@@ -1212,6 +1306,7 @@ document.querySelector("#shopping-form").addEventListener("submit", (event) => {
   shoppingItems = [...shoppingItems, { name, bought: false }];
   save(storageKeys.shopping, shoppingItems);
   input.value = "";
+  shoppingSuggestions.hidden = true;
   renderShoppingList();
 });
 

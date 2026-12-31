@@ -561,8 +561,10 @@ a:focus-visible {
 }
 
 .content-section {
-  margin-top: 26px;
+  margin-top: 15px;
+  margin-bottom: 28px;
   padding: 22px;
+  margin-bottom: 0px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
@@ -743,6 +745,52 @@ a:focus-visible {
 
 .shopping-form input {
   flex: 1;
+}
+
+.shopping-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.shopping-input-wrap input {
+  width: 100%;
+}
+
+.shopping-suggestions {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.shopping-suggestion {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.shopping-suggestion:last-child {
+  border-bottom: 0;
+}
+
+.shopping-suggestion:hover,
+.shopping-suggestion.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .shopping-list {
@@ -1067,10 +1115,59 @@ a:focus-visible {
 }
 
 .app-footer {
-  padding: 24px 0 35px;
+  width: 100%;
+  margin-top: 26px;
+  margin-bottom: 28px;
+  padding: 10px 22px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
   color: var(--muted);
   font-size: 0.8rem;
-  text-align: center;
+  text-align: left;
+}
+
+.footer-illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.footer-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.footer-brand {
+  display: grid;
+  gap: 4px;
+}
+
+.footer-brand strong {
+  color: var(--text);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.25rem;
+}
+
+.footer-brand span,
+.footer-content p {
+  font-size: 0.78rem;
+}
+
+.footer-content p {
+  margin: 0;
+  color: var(--text);
+}
+
+.footer-content p a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .visually-hidden {
@@ -1119,6 +1216,19 @@ body.dark-mode .expiry-badge.is-expired {
 @media (max-width: 760px) {
   .app-shell {
     width: min(100% - 28px, 600px);
+  }
+
+  .app-footer {
+    padding: 17px;
+  }
+
+  .footer-illustration {
+    height: 110px;
+  }
+
+  .footer-content {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .app-header {
@@ -1173,6 +1283,14 @@ body.dark-mode .expiry-badge.is-expired {
 @media (max-width: 520px) {
   .app-header {
     gap: 10px;
+  }
+
+  .footer-brand strong {
+    font-size: 1.5rem;
+  }
+
+  .footer-content p {
+    line-height: 1.6;
   }
 
   .brand-icon {
