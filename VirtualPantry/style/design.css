@@ -58,10 +58,9 @@ button {
 .app-header {
   justify-content: space-between;
   gap: 12px;
-  width: 100vw;
+  width: 100%;
   min-height: 92px;
-  margin-left: calc(50% - 50vw);
-  padding: 16px 36px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1234,8 +1233,9 @@ body.dark-mode .expiry-badge.is-expired {
   .app-header {
     align-items: flex-start;
     flex-wrap: wrap;
+    width: 100%;
     min-height: 0;
-    margin-left: calc(50% - 50vw);
+    margin-left: 0;
     padding: 24px 14px 18px;
   }
 
